@@ -1,28 +1,33 @@
-import React, { useState } from 'react';  //imports react library to build the user interface and useState allows you to store and update information in componenets 
-import { View, Text } from 'react-native'; // the View component is a container for other components and the Text component is used to display text on the screen
-import { Ionicons } from '@expo/vector-icons'; // imports the Ionicons component from the @expo/vector-icons library, which provides a set of icons that can be used in the app
-import { Card, Btn, Pill, Row, Txt, Muted, Section, Avatar, IconBadge, Progress, Field, Empty, Chip, C, toneOf } from './ui'; // imports various UI components from a local file called ui.js. These components are used to build the user interface of the app, such as cards, buttons, text fields, and icons.
-import { PEOPLE, CASE_STATUSES, fmtDate, fmtRange, sortSlots, dueInfo, TODAY } from './data'; // import various data and utility fuctions from data.js 
+import React, { useState } from 'react'; // React plus useState for local component state
+import { View, Text } from 'react-native'; // View = container, Text = text on screen
+import { Ionicons } from '@expo/vector-icons'; // Icon set
+import { Card, Btn, Pill, Row, Txt, Muted, Section, Avatar, IconBadge, Progress, Field, Empty, Chip, C, toneOf } from './ui'; // Shared UI components from ui.js
+import { PEOPLE, CASE_STATUSES, fmtDate, fmtRange, sortSlots, dueInfo, TODAY } from './data'; // Data helpers from data.js
 
-const LEVEL = { bad: C.bad, warn: C.warn, ok: C.sub }; //variable groups colors together so they can be used else where in the code 
+const LEVEL = { bad: C.bad, warn: C.warn, ok: C.sub }; // Colors for due-date levels
 
-const isOpen = (d) => d.status === 'Missing' || d.status === 'Needs correction'; //Checks whether a document is missing or needs correction and returns tru if either value is met 
+const isOpen = (d) => d.status === 'Missing' || d.status === 'Needs correction'; // True if a document still needs action
 
-function Stepper({ status }) {  //visual progress tracker showing the current stage of a visa application
+// FIX: MongoDB slots may come back with "_id" instead of "id". This works with either one.
+const sid = (s) => String(s.id ?? s._id);
 
+// Safe lookup of a person's display name
+const personName = (key) => PEOPLE[key]?.name || 'Consultant';
+
+function Stepper({ status }) { // Visual progress tracker for the visa application
   const final = status === 'Approved' || status === 'Rejected';
-  const idx = final ? 2 : status === 'Submitted' ? 1 : 0; //Stores the current step index 0 -Preparation,  1- Submitted, 2 -Approved or Rejected   
-  const labels = ['Preparation', 'Submitted', final ? status : 'Decision'];  //Variable stores the labels for each step in the process 
-  return ( /*Returns the UI-arranges it on the application*/
-    <View style={{ flexDirection: 'row', marginTop: 16 }}>  
+  const idx = final ? 2 : status === 'Submitted' ? 1 : 0; // 0 = Preparation, 1 = Submitted, 2 = Approved/Rejected
+  const labels = ['Preparation', 'Submitted', final ? status : 'Decision'];
+  return (
+    <View style={{ flexDirection: 'row', marginTop: 16 }}>
       {labels.map((l, i) => {
         const done = i < idx || (final && i === 2 && status === 'Approved');
         const rej = final && i === 2 && status === 'Rejected';
         const on = i <= idx;
-        const col = rej ? C.bad : on ? C.brand : C.line;  //Uses a nested ternary operator to choose the colour.
-        return (//Returns the UI - arranges it on the top of the application  
-          <View key={l} style={{ flex: 1, alignItems: 'center' }}> 
-            <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}> 
+        const col = rej ? C.bad : on ? C.brand : C.line;
+        return (
+          <View key={l} style={{ flex: 1, alignItems: 'center' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
               <View style={{ flex: 1, height: 3, backgroundColor: i === 0 ? 'transparent' : (i <= idx ? C.brand : C.line) }} />
               <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: on ? col : C.white, borderWidth: 2, borderColor: col, alignItems: 'center', justifyContent: 'center' }}>
                 {done ? <Ionicons name="checkmark" size={15} color={C.white} /> : rej ? <Ionicons name="close" size={15} color={C.white} /> : on ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.white }} /> : null}
@@ -38,8 +43,11 @@ function Stepper({ status }) {  //visual progress tracker showing the current st
 }
 
 export function CaseScreen({ S, who, a }) {
-  const c = S.cases[who]; //Selects the case belonging to the specified person.
-  const approved = c.docs.filter((d) => d.status === 'Approved').length; //Counts approved documents
+  const c = S.cases[who]; // The case belonging to this person
+  if (!c) { // Guard: avoids a crash if the case is missing
+    return <Card><Empty icon="document-text-outline" text="No case found for your account." /></Card>;
+  }
+  const approved = c.docs.filter((d) => d.status === 'Approved').length;
   const next = c.docs.filter(isOpen).sort((x, y) => (x.due || '9').localeCompare(y.due || '9'))[0];
   const nextAt = next ? c.docs.indexOf(next) : -1;
   return (
@@ -54,7 +62,7 @@ export function CaseScreen({ S, who, a }) {
         <Stepper status={c.status} />
         <View style={{ marginTop: 18 }}>
           <Row style={{ marginBottom: 6 }}><Muted>Documents approved</Muted><Txt style={{ fontSize: 13 }}>{approved} / {c.docs.length}</Txt></Row>
-          <Progress value={approved / c.docs.length} />
+          <Progress value={c.docs.length ? approved / c.docs.length : 0} />
         </View>
       </Card>
 
@@ -99,7 +107,7 @@ export function CaseScreen({ S, who, a }) {
   );
 }
 
-const DateBlock = ({ date }) => {
+const DateBlock = ({ date }) => { // Small calendar-style date badge
   const d = new Date(date + 'T00:00');
   return (
     <View style={{ width: 48, borderRadius: 12, backgroundColor: C.brandSoft, alignItems: 'center', paddingVertical: 6 }}>
@@ -109,9 +117,11 @@ const DateBlock = ({ date }) => {
   );
 };
 
+// ---------- BOOK SCREEN (FIXED) ----------
+// The original version never rendered a Book button, so nothing could call a.book().
 export function BookScreen({ S, a }) {
-  const free = S.slots.filter((s) => !s.by && s.date >= TODAY).sort(sortSlots);
-  const days = [...new Set(free.map((s) => s.date))];
+  const free = S.slots.filter((s) => !s.by && s.date >= TODAY).sort(sortSlots); // Only future, unbooked slots
+  const days = [...new Set(free.map((s) => s.date))]; // Unique dates, in order
   return (
     <View>
       <Section title="Book a consultation" hint="30 min · video call" />
@@ -120,14 +130,15 @@ export function BookScreen({ S, a }) {
         <View key={day}>
           <Text style={{ color: C.sub, fontWeight: '700', marginBottom: 8, marginTop: 4 }}>{fmtDate(day)}</Text>
           {free.filter((s) => s.date === day).map((s) => (
-            <Card key={s.id} style={{ padding: 14 }}>
+            <Card key={sid(s)} style={{ padding: 14 }}>
               <Row>
-               <Avatar name={PEOPLE[s.consultant]?.name || 'Consultant'} />
-
-<View style={{ flex: 1 }}>
-  <Txt>{fmtRange(s.time)}</Txt>
-  <Muted>{PEOPLE[s.consultant]?.name || 'Consultant'}</Muted>
-</View>
+                <Avatar name={personName(s.consultant)} />
+                <View style={{ flex: 1 }}>
+                  <Txt>{fmtRange(s.time)}</Txt>
+                  <Muted>{personName(s.consultant)}</Muted>
+                </View>
+                {/* FIX: the missing Book button */}
+                <Btn small icon="calendar" title="Book" onPress={() => a.book(sid(s))} />
               </Row>
             </Card>
           ))}
@@ -138,22 +149,22 @@ export function BookScreen({ S, a }) {
 }
 
 export function MineScreen({ S, who, a }) {
-  const mine = S.slots.filter((s) => s.by === who).sort(sortSlots);
+  const mine = S.slots.filter((s) => s.by === who).sort(sortSlots); // Slots booked by this client
   return (
     <View>
       <Section title="My bookings" hint={`${mine.length} upcoming`} />
       {mine.length === 0 && <Card><Empty icon="bookmark-outline" text="You have no bookings yet. Open the Book tab to reserve a time." /></Card>}
       {mine.map((s) => (
-        <Card key={s.id}>
+        <Card key={sid(s)}>
           <Row style={{ alignItems: 'flex-start' }}>
             <DateBlock date={s.date} />
             <View style={{ flex: 1 }}>
               <Txt>{fmtDate(s.date)} · {fmtRange(s.time)}</Txt>
-              <Muted>with {PEOPLE[s.consultant].name}</Muted>
+              <Muted>with {personName(s.consultant)}</Muted>
               <Chip icon="videocam-outline" text="30 min video call" />
             </View>
           </Row>
-          <View style={{ marginTop: 12 }}><Btn small kind="danger" icon="close" title="Cancel booking" onPress={() => a.cancel(s.id)} /></View>
+          <View style={{ marginTop: 12 }}><Btn small kind="danger" icon="close" title="Cancel booking" onPress={() => a.cancel(sid(s))} /></View>
         </Card>
       ))}
     </View>
@@ -161,8 +172,8 @@ export function MineScreen({ S, who, a }) {
 }
 
 export function SlotsScreen({ S, who, a }) {
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
+  const [date, setDate] = useState(''); // New slot date (YYYY-MM-DD)
+  const [time, setTime] = useState(''); // New slot start time (HH:MM)
   const mine = S.slots.filter((s) => s.consultant === who).sort(sortSlots);
   return (
     <View>
@@ -177,14 +188,14 @@ export function SlotsScreen({ S, who, a }) {
       <Section title="My slots" hint={`${mine.filter((s) => !s.by).length} free`} />
       {mine.length === 0 && <Card><Empty icon="time-outline" text="No slots yet. Create your first one above." /></Card>}
       {mine.map((s) => (
-        <Card key={s.id} style={{ padding: 14 }}>
+        <Card key={sid(s)} style={{ padding: 14 }}>
           <Row>
             <DateBlock date={s.date} />
             <View style={{ flex: 1 }}>
               <Txt>{fmtRange(s.time)}</Txt>
-              <Muted>{s.by ? `Booked by ${S.cases[s.by].name}` : 'Free · visible to clients'}</Muted>
+              <Muted>{s.by ? `Booked by ${S.cases[s.by]?.name || s.by}` : 'Free · visible to clients'}</Muted>
             </View>
-            {s.by ? <Pill label="Booked" /> : <Btn small kind="ghost" icon="trash-outline" title="Remove" onPress={() => a.delSlot(s.id)} />}
+            {s.by ? <Pill label="Booked" /> : <Btn small kind="ghost" icon="trash-outline" title="Remove" onPress={() => a.delSlot(sid(s))} />}
           </Row>
         </Card>
       ))}
@@ -192,7 +203,7 @@ export function SlotsScreen({ S, who, a }) {
   );
 }
 
-function ReviewCard({ caseId, index, d, S, a }) {
+function ReviewCard({ caseId, index, d, S, a }) { // One document waiting for consultant review
   const [note, setNote] = useState('');
   const c = S.cases[caseId];
   return (
@@ -227,7 +238,7 @@ export function ReviewScreen({ S, a }) {
   );
 }
 
-const Stat = ({ icon, n, label }) => (
+const Stat = ({ icon, n, label }) => ( // Small statistic tile for the admin screen
   <View style={{ flex: 1, backgroundColor: C.white, borderRadius: 16, padding: 12, alignItems: 'center' }}>
     <Ionicons name={icon} size={20} color={C.brand} />
     <Text style={{ color: C.ink, fontSize: 22, fontWeight: '800', marginTop: 4 }}>{n}</Text>
@@ -257,7 +268,7 @@ export function CasesScreen({ S, a }) {
             </Row>
             <View style={{ marginTop: 14 }}>
               <Row style={{ marginBottom: 6 }}><Muted>Documents approved</Muted><Txt style={{ fontSize: 13 }}>{ok} / {c.docs.length}</Txt></Row>
-              <Progress value={ok / c.docs.length} />
+              <Progress value={c.docs.length ? ok / c.docs.length : 0} />
             </View>
             <View style={{ flexDirection: 'row', backgroundColor: C.bg, borderRadius: 12, padding: 3, marginTop: 14 }}>
               {CASE_STATUSES.map((s) => {
